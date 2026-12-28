@@ -1,6 +1,6 @@
 workflows:
   echoid-ios:
-    name: ECHOID Pocket iOS
+    name: ECHOID iPhone IPA
     instance_type: mac_mini_m2
     max_build_duration: 20
 
@@ -12,27 +12,32 @@ workflows:
         script: |
           command -v xcodegen || brew install xcodegen
 
-      - name: Generate Xcode project
+      - name: Generate project
         script: |
           cd ios
           xcodegen generate
 
-      - name: Build ECHOID
+      - name: Build physical iPhone application
         script: |
           xcodebuild \
             -project ios/EchoidPocket.xcodeproj \
             -scheme EchoidPocket \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Package application
+      - name: Package IPA
         script: |
-          ditto -c -k --keepParent \
-            build/Build/Products/Debug-iphonesimulator/EchoidPocket.app \
-            ECHOID-Pocket.zip
+          mkdir -p Payload
+
+          cp -R \
+            build/Build/Products/Release-iphoneos/EchoidPocket.app \
+            Payload/
+
+          zip -qry ECHOID-Pocket.ipa Payload
 
     artifacts:
-      - ECHOID-Pocket.zip
+      - ECHOID-Pocket.ipa
