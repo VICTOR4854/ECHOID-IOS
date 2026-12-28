@@ -1,47 +1,98 @@
 import SwiftUI
 import WidgetKit
 import ActivityKit
-struct Entry: TimelineEntry {let date:Date}
+
+struct Entry: TimelineEntry {
+ let date:Date
+ let pose:String
+}
 struct Clock:TimelineProvider {
- func placeholder(in context:Context)->Entry {Entry(date:.now)}
- func getSnapshot(in context:Context,completion:@escaping(Entry)->Void){completion(Entry(date:.now))}
+ func placeholder(in context:Context)->Entry { Entry(date:Date(),pose:"happy") }
+ func getSnapshot(in context:Context,completion:@escaping(Entry)->Void){
+  let now=Date()
+  completion(Entry(date:now,pose:mood(now)))
+ }
+ func poses(_ date:Date)->[String] {
+  let hour=Calendar.current.component(.hour,from:date)
+  let base=mood(date)
+  switch hour {
+  case 5..<9: return [base,"coffee","book","warm","coffee"]
+  case 9..<12: return [base,"code","curious","book","code","happy"]
+  case 12..<15: return [base,"coffee","nap","calm","book"]
+  case 15..<18: return [base,"dance","game","playful","planet","code"]
+  case 18..<23: return [base,"scope","planet","dance","warm","game"]
+  default: return ["sleep","nap","sleep","scope","calm","nap"]
+  }
+ }
  func getTimeline(in context:Context,completion:@escaping(Timeline<Entry>)->Void){
   let now=Date()
-  let start=Calendar.current.dateInterval(of:.hour,for:now)?.start ?? now
-  let entries=[Entry(date:now)]+(1...24).map{Entry(date:start.addingTimeInterval(Double($0)*3600))}
-  completion(Timeline(entries:entries,policy:.atEnd))
+  var entries=[Entry]()
+  for i in 0..<96 {
+   let date=now.addingTimeInterval(Double(i)*900)
+   let choices=poses(date).filter{$0 != entries.last?.pose}
+   entries.append(Entry(date:date,pose:choices.randomElement() ?? mood(date)))
+  }
+  completion(Timeline(entries:entries,policy:.after(now.addingTimeInterval(6*3600))))
  }
 }
-struct Tile:View{
- let date:Date
- var content:some View{
-  VStack(spacing:0){Pet(face:mood(date));Text(mood(date).uppercased()).font(.caption.monospaced()).foregroundStyle(.cyan)}
- }
- @ViewBuilder var body:some View{
-  if #available(iOS 17.0,*){content.containerBackground(for:.widget){Color.black}}
-  else{content.padding().frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black)}
+struct Tile:View {
+ let pose:String
+ var body:some View {
+  Pet(face:pose)
+   .padding(3)
+   .frame(maxWidth:.infinity,maxHeight:.infinity)
+   .contentShape(Rectangle())
+   .widgetURL(URL(string:"echoid-pocket://open"))
+   .containerBackground(for:.widget){
+    ZStack {
+     RadialGradient(colors:[Color(red:0.11,green:0.29,blue:0.39),Color(red:0.025,green:0.05,blue:0.095),Color.black],center:.center,startRadius:2,endRadius:115)
+     Canvas { ctx,size in
+      for n in 1...43 {
+       let x=CGFloat((n*43)%101)/101
+       let y=CGFloat((n*n*17)%103)/103
+       let d:CGFloat=n%8 == 0 ? 2:1
+       let rect=CGRect(x:x*size.width,y:y*size.height,width:d,height:d)
+       ctx.fill(Path(ellipseIn:rect),with:.color(.white.opacity(n%8 == 0 ? 0.72:0.32)))
+      }
+     }
+    }
+   }
  }
 }
-struct Companion:Widget{
- var body:some WidgetConfiguration{
-  StaticConfiguration(kind:"PocketMood",provider:Clock()){entry in Tile(date:entry.date)}
-   .configurationDisplayName("ECHOID").description("A companion for each hour.").supportedFamilies([.systemSmall])
+struct Companion:Widget {
+ var body:some WidgetConfiguration {
+  StaticConfiguration(kind:"PocketMood",provider:Clock()){entry in Tile(pose:entry.pose)}
+   .configurationDisplayName("ECHOID")
+   .description("A little black hole with a life of its own.")
+   .supportedFamilies([.systemSmall])
+   .contentMarginsDisabled()
  }
 }
-struct Focus:Widget{
- var body:some WidgetConfiguration{
-  ActivityConfiguration(for:Orbit.self){c in
-   HStack{Pet(face:c.state.face).frame(width:70,height:70);Text("Focus orbit");Spacer()
-    if c.isStale {Text("Complete")}else{Text(timerInterval:Date.distantPast...c.attributes.until,countsDown:true).monospacedDigit().frame(width:70)}
-   }.padding().activityBackgroundTint(.black).foregroundColor(.white)
+struct Focus:Widget {
+ var body:some WidgetConfiguration {
+  ActivityConfiguration(for:Orbit.self){ c in
+   HStack(spacing:8){
+    Pet(face:c.state.pose).frame(width:78,height:78)
+    VStack(alignment:.leading,spacing:6){
+     Text("ECHOID   /   "+c.state.face.uppercased()).font(.caption2.monospaced()).foregroundStyle(.cyan)
+     Text(c.state.thought).font(.subheadline).lineLimit(2).minimumScaleFactor(0.8)
+     OrbitControls()
+    }.frame(maxWidth:.infinity,alignment:.leading)
+   }.padding(12).activityBackgroundTint(Color(red:0.025,green:0.04,blue:0.065)).foregroundColor(.white)
   } dynamicIsland:{c in
-   DynamicIsland{
-    DynamicIslandExpandedRegion(.leading){Pet(face:c.state.face).frame(width:60,height:60)}
-    DynamicIslandExpandedRegion(.trailing){Text(timerInterval:Date.distantPast...c.attributes.until,countsDown:true).frame(width:75)}
-    DynamicIslandExpandedRegion(.bottom){Text(c.isStale ? "Orbit complete":"ECHOID • Focus orbit").foregroundColor(.cyan)}
-   } compactLeading:{Pet(face:c.state.face).frame(width:25,height:25)}
-   compactTrailing:{Text(timerInterval:Date.distantPast...c.attributes.until,countsDown:true).frame(width:47).font(.caption.monospacedDigit())}
-   minimal:{Pet(face:c.state.face)}
+   DynamicIsland {
+    DynamicIslandExpandedRegion(.leading){Pet(face:c.state.pose).frame(width:55,height:55)}
+    DynamicIslandExpandedRegion(.trailing){Text(c.state.glyph).font(.title3.monospaced()).foregroundStyle(.cyan)}
+    DynamicIslandExpandedRegion(.bottom){
+     VStack(spacing:5){
+      Text(c.state.thought).font(.subheadline).lineLimit(2).multilineTextAlignment(.center)
+      OrbitControls()
+     }
+    }
+   } compactLeading:{Pet(face:c.state.pose).frame(width:26,height:26)}
+   compactTrailing:{Text(c.state.glyph).font(.caption.monospaced()).foregroundStyle(.cyan)}
+   minimal:{Pet(face:c.state.face).frame(width:24,height:24)}
+   .keylineTint(.orange)
   }
  }
 }
