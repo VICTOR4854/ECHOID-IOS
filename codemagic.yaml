@@ -1,0 +1,38 @@
+workflows:
+  echoid-ios:
+    name: ECHOID Pocket iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+
+    environment:
+      xcode: latest
+
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          command -v xcodegen || brew install xcodegen
+
+      - name: Generate Xcode project
+        script: |
+          cd ios
+          xcodegen generate
+
+      - name: Build ECHOID
+        script: |
+          xcodebuild \
+            -project ios/EchoidPocket.xcodeproj \
+            -scheme EchoidPocket \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package application
+        script: |
+          ditto -c -k --keepParent \
+            build/Build/Products/Debug-iphonesimulator/EchoidPocket.app \
+            ECHOID-Pocket.zip
+
+    artifacts:
+      - ECHOID-Pocket.zip
