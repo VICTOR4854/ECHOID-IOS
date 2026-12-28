@@ -1,1 +1,41 @@
+name: ECHOID iOS Preview
 
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: macos-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate project
+        working-directory: ios
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+
+      - name: Build app and widget
+        run: |
+          xcodebuild \
+            -project ios/EchoidPocket.xcodeproj \
+            -scheme EchoidPocket \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+
+          ditto -c -k --keepParent \
+            build/Build/Products/Debug-iphonesimulator/EchoidPocket.app \
+            simulator.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ECHOID-Simulator
+          path: simulator.zip
+          retention-days: 5
